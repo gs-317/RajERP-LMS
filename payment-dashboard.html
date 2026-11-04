@@ -1579,14 +1579,30 @@
                 const dk = s => { const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(norm(s)); return m ? m[3] + m[2] + m[1] : norm(s); };
 
 
-                const soeeMap = {};
-                D.soee.forEach(function (r) {
-                    const k = low(r['SoEE No.']) + '||' + low(orgOf(r));
-                    const o = soeeMap[k] = soeeMap[k] || { amt: 0, cr: 0, rem: 0 };
-                    o.amt += num(r['SoEE Amount']);
-                    o.cr += num(r['SoEE wise Credited Amount']);
-                    o.rem += num(r['Pending Amount']);
-                });
+                // const soeeMap = {};
+                // D.soee.forEach(function (r) {
+                //     const k = low(r['SoEE No.']) + '||' + low(orgOf(r));
+                //     const o = soeeMap[k] = soeeMap[k] || { amt: 0, cr: 0, rem: 0 };
+                //     o.amt += num(r['SoEE Amount']);
+                //     o.cr += num(r['SoEE wise Credited Amount']);
+                //     o.rem += num(r['Pending Amount']);
+                // });
+                // SoEE Amount from SOEE_TB, Credit Amount from the Ledger Match rows,
+                        // both keyed by SoEE No + SoEE Date + Organisation
+                        const soeeMap = {}, soeeMapND = {};          // ND = same key without the date (fallback only)
+                        const bump = (map, k, f, v) => { const o = map[k] = map[k] || { amt: 0, cr: 0 }; o[f] += v; };
+                        
+                        D.soee.forEach(function (r) {
+                            const no = low(r['SoEE No.']), org = low(orgOf(r)), a = num(r['SoEE Amount']);
+                            bump(soeeMap,   no + '||' + low(r['SoEE Date']) + '||' + org, 'amt', a);
+                            bump(soeeMapND, no + '||' + org, 'amt', a);
+                        });
+                        
+                        D.match.forEach(function (r) {
+                            const no = low(r['SoEE No.']), org = low(orgOf(r)), c = num(r['Credit Amount']);
+                            bump(soeeMap,   no + '||' + low(r['SoEE Date']) + '||' + org, 'cr', c);
+                            bump(soeeMapND, no + '||' + org, 'cr', c);
+                        });
 
                 const invMap = {}, invByNo = {};
                 D.invoices.forEach(function (r) {
@@ -1623,12 +1639,19 @@
                         if (seen.has(k)) return;
                         seen.add(k);
 
-                        const sk = low(row.soeeNo) + '||' + low(org);
+                        // const sk = low(row.soeeNo) + '||' + low(org);
+                        const sk = low(row.soeeNo) + '||' + low(row.soeeDate) + '||' + low(org);
+                        const s  = soeeMap[sk] || soeeMapND[low(row.soeeNo) + '||' + low(org)] || { amt: 0, cr: 0 };
+
+
                         row.soeeKey = sk;
                         row.invKey = low(row.invNo) + '||' + low(org);
-                        row.soeeAmt = (soeeMap[sk] || {}).amt || 0;
-                        row.credit = (soeeMap[sk] || {}).cr || 0;
-                        row.remain = (soeeMap[sk] || {}).rem || 0;
+                        row.soeeAmt = s.amt;
+                        row.credit  = s.cr;
+                        row.remain  = s.amt - s.cr;
+                        // row.soeeAmt = (soeeMap[sk] || {}).amt || 0;
+                        // row.credit = (soeeMap[sk] || {}).cr || 0;
+                        // row.remain = (soeeMap[sk] || {}).rem || 0;
 
                         const inv = row.invNo
                             ? (invMap[row.invKey] || invByNo[low(row.invNo)] || { amt: 0, pen: 0, period: '' })
