@@ -1181,7 +1181,7 @@
                 },
                 {
                     id: 'match', label: 'Ledger Match', cols: [
-                        col('Ledger Entry Date', 'text', 'Ledger Entry Date'), col('Credit Amount', 'num', 'Credit Amount'),
+                        col('Ledger Entry Date', 'text', 'Ledger Entry Date'), col('SoEE wise Amount', 'num', 'SoEE wise Amount'),
                         col('Organisation', 'text', ['Organisation', 'Organization']), col('Voucher', 'text', 'VOUCHER'),
                         col('Related Voucher', 'text', 'RELATED VOUCHER'), col('Voucher Amount', 'num', 'Voucher Amount'), col('SoEE No.', 'text', 'SoEE No.'),
                         col('SoEE Date', 'text', 'SoEE Date'), col('Int-Letter', 'text', 'Int-Letter'),
@@ -1608,7 +1608,7 @@
                         });
                         
                         D.match.forEach(function (r) {
-                            const no = low(r['SoEE No.']), org = low(orgOf(r)), c = num(r['Credit Amount']);
+                            const no = low(r['SoEE No.']), org = low(orgOf(r)), c = num(r['SoEE wise Amount']);
                             bump(soeeMap,   no + '||' + low(r['SoEE Date']) + '||' + org, 'cr', c);
                             bump(soeeMapND, no + '||' + org, 'cr', c);
                         });
