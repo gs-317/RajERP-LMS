@@ -923,7 +923,13 @@
             <!-- ================= DATA ================= -->
             <div class="section-label">Filtered Data</div>
             <div class="panel">
-                <div class="data-tabs" id="dataTabs"></div>
+                <!-- <div class="data-tabs" id="dataTabs"></div> -->
+                <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                    <div class="data-tabs mb-0" id="dataTabs"></div>
+                    <button type="button" class="btn btn-theme btn-sm" id="downloadDataBtn">
+                        <i class="bi bi-file-earmark-pdf"></i> PDF
+                    </button>
+                </div>
                 <div class="table-wrap">
                     <table class="data-table">
                         <thead id="dataHead"></thead>
@@ -985,7 +991,8 @@
         <div class="modal-dialog modal-xl modal-dialog-centered">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title"><i class="bi bi-file-earmark-pdf me-2"></i>Consolidated Report</h5>
+                    <!-- <h5 class="modal-title"><i class="bi bi-file-earmark-pdf me-2"></i>Consolidated Report</h5> -->
+                    <h5 class="modal-title"><i class="bi bi-file-earmark-pdf me-2"></i><span id="pdfModalTitle">Consolidated Report</span></h5>
                     <div class="ms-auto me-3 d-flex gap-2">
                         <button type="button" class="btn btn-sm btn-theme" id="pdfDownloadBtn"><i
                                 class="bi bi-download"></i> Download</button>
@@ -1520,6 +1527,8 @@
                         '<span class="badge">' + (view[t.id] || []).length + '</span></button>';
                 });
                 $('#dataTabs').html(html);
+                const cur = TABS.filter(t => t.id === activeTab)[0];
+                $('#downloadDataBtn').html('<i class="bi bi-file-earmark-pdf"></i> PDF: ' + cur.label);
             }
 
             $(document).on('click', '.data-tab', function () {
@@ -1795,7 +1804,7 @@
 
             function buildConsPdf() {
                 const rows = consExport.rows, cols = consExport.cols,
-                    spans = consExport.spans, totals = consExport.totals;
+                spans = consExport.spans, totals = consExport.totals;
                 const jsPDF = window.jspdf.jsPDF;
                 const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
 
@@ -1875,6 +1884,109 @@
                 return URL.createObjectURL(doc.output('blob'));
             }
 
+            function buildTabPdf() {
+                    const tab  = TABS.filter(t => t.id === activeTab)[0];
+                    const rows = view[activeTab] || [];
+                    const jsPDF = window.jspdf.jsPDF;
+                
+                    // Tables with many columns (PSO, Invoices) get an A3 page so the text stays readable
+                    const wide = tab.cols.length > 12;
+                    const doc  = new jsPDF({ orientation: 'landscape', unit: 'mm', format: wide ? 'a3' : 'a4' });
+                    const pageW = doc.internal.pageSize.getWidth();
+                    const pageH = doc.internal.pageSize.getHeight();
+                
+                    /* ---- title and the filters that were active ---- */
+                    doc.setFontSize(14);
+                    doc.setTextColor(30);
+                    doc.text('Filtered Data - ' + tab.label, 10, 12);
+                
+                    const filterLine =
+                        'Phase: ' + (F.phase || 'All') +
+                        '   |   Organisation: ' + (F.org || 'All') +
+                        '   |   SoEE: ' + (F.soee ? F.soee.replace('||', ' : ') : 'All') +
+                        '   |   PSO: ' + (F.pso || 'All') +
+                        '   |   Date (' + BASIS[F.basis] + '): ' +
+                            (dateOn() ? (toShow(F.from) || '...') + ' to ' + (toShow(F.to) || '...') : 'All') +
+                        '   |   Records: ' + rows.length +
+                        '   |   Generated: ' + new Date().toLocaleString('en-GB');
+                    doc.setFontSize(8);
+                    doc.setTextColor(90);
+                    const fl = doc.splitTextToSize(filterLine, pageW - 20);
+                    doc.text(fl, 10, 17.5);
+                
+                    /* ---- body ---- */
+                    const body = rows.map(function (r) {
+                        return tab.cols.map(function (c) {
+                            const raw = get(r, c.keys), isNum = c.type === 'num';
+                            return {
+                                content: raw === '' ? '-' : (isNum ? fmt(num(raw)) : String(raw)),
+                                styles: { halign: isNum ? 'right' : 'left' }
+                            };
+                        });
+                    });
+                
+                    // Total row for the amount columns
+                    const tot = { fillColor: [229, 231, 235], fontStyle: 'bold', textColor: 20 };
+                    body.push(tab.cols.map(function (c, i) {
+                        if (i === 0) return { content: 'Total (' + rows.length + ' records)', styles: tot };
+                        if (c.type !== 'num') return { content: '', styles: tot };
+                        const s = rows.reduce((t, r) => t + num(get(r, c.keys)), 0);
+                        return { content: fmt(s), styles: Object.assign({}, tot, { halign: 'right' }) };
+                    }));
+                
+                    // Wide text columns (such as the SoEE description) get a fixed width so they wrap
+                    const columnStyles = {};
+                    tab.cols.forEach(function (c, i) { if (c.cls === 'wrap') columnStyles[i] = { cellWidth: wide ? 70 : 60 }; });
+                
+                    doc.autoTable({
+                        head: [tab.cols.map(c => ({ content: c.label, styles: { halign: c.type === 'num' ? 'right' : 'left' } }))],
+                        body: body,
+                        startY: 17.5 + fl.length * 3.6 + 2,
+                        theme: 'grid',
+                        margin: { left: 10, right: 10, top: 12, bottom: 12 },
+                        styles: { fontSize: wide ? 6.3 : 7.2, cellPadding: 1.2, lineColor: [200, 200, 200],
+                                  lineWidth: 0.1, textColor: 30, overflow: 'linebreak' },
+                        headStyles: { fillColor: [76, 29, 149], textColor: 255, valign: 'middle', fontStyle: 'bold' },
+                        columnStyles: columnStyles,
+                        showHead: 'everyPage'
+                    });
+                
+                    /* ---- page numbers ---- */
+                    const pages = doc.getNumberOfPages();
+                    for (let p = 1; p <= pages; p++) {
+                        doc.setPage(p);
+                        doc.setFontSize(7);
+                        doc.setTextColor(120);
+                        doc.text('Page ' + p + ' of ' + pages, pageW - 10, pageH - 6, { align: 'right' });
+                    }
+                
+                    /* ---- file name ---- */
+                    const clean = s => String(s).replace(/[\\/:*?"<>|]/g, '-').replace(/\s+/g, '_');
+                    pdfName = 'Filtered_' + clean(tab.label) + (F.org ? '_' + clean(F.org) : '') +
+                              (F.phase ? '_' + clean(F.phase) : '') + '_' + new Date().toISOString().slice(0, 10) + '.pdf';
+                
+                    return URL.createObjectURL(doc.output('blob'));
+                }
+                
+                $('#downloadDataBtn').on('click', function () {
+                    const tab = TABS.filter(t => t.id === activeTab)[0];
+                    if (!(view[activeTab] || []).length) {
+                        alert('No ' + tab.label + ' records for the selected filters.');
+                        return;
+                    }
+                    try {
+                        if (pdfUrl) URL.revokeObjectURL(pdfUrl);
+                        pdfUrl = buildTabPdf();
+                    } catch (err) {
+                        console.error(err);
+                        alert('Could not generate the PDF: ' + err.message);
+                        return;
+                    }
+                    $('#pdfModalTitle').text('Filtered Data - ' + tab.label);
+                    $('#pdfReportFrame').attr('src', pdfUrl);
+                    bootstrap.Modal.getOrCreateInstance(document.getElementById('pdfReportModal')).show();
+                });
+
             $('#downloadConsBtn').on('click', function () {
                 if (!consExport || !consExport.rows.length) {
                     alert('No data to generate a report for the selected filters.');
@@ -1882,6 +1994,7 @@
                 }
                 try {
                     if (pdfUrl) URL.revokeObjectURL(pdfUrl);
+                    $('#pdfModalTitle').text('Consolidated Report');
                     pdfUrl = buildConsPdf();
                 } catch (err) {
                     console.error(err);
