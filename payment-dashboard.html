@@ -1905,8 +1905,11 @@
                         '   |   Organisation: ' + (F.org || 'All') +
                         '   |   SoEE: ' + (F.soee ? F.soee.replace('||', ' : ') : 'All') +
                         '   |   PSO: ' + (F.pso || 'All') +
-                        '   |   Date (' + BASIS[F.basis] + '): ' +
-                            (dateOn() ? (toShow(F.from) || '...') + ' to ' + (toShow(F.to) || '...') : 'All') +
+                        // '   |   Date (' + BASIS[F.basis] + '): ' +
+                        //     (dateOn() ? (toShow(F.from) || '...') + ' to ' + (toShow(F.to) || '...') : 'All') +
+                        (typeof dateOn === 'function' && dateOn()
+                        ? '   |   Date (' + BASIS[F.basis] + '): ' + (toShow(F.from) || '...') + ' to ' + (toShow(F.to) || '...')
+                        : '') +
                         '   |   Records: ' + rows.length +
                         '   |   Generated: ' + new Date().toLocaleString('en-GB');
                     doc.setFontSize(8);
