@@ -703,6 +703,10 @@
             transition: width .2s ease, margin-left .2s ease;
         }
 
+        .form-switch .form-check-input { background-color: var(--input); border-color: var(--edge); cursor: pointer; }
+.form-switch .form-check-input:checked { background-color: var(--accent); border-color: var(--accent); }
+.form-switch .form-check-label { cursor: pointer; font-size: 14px; color: var(--text); }
+
         @media (min-width: 769px) {
             html.sb-collapsed .sidebar {
                 width: 68px;
@@ -952,12 +956,25 @@
             <div class="section-label">Consolidated Report</div>
             <div class="panel">
                 <!-- <div class="panel-title" id="consSub">&nbsp;</div> -->
-                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <!-- <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                     <div class="panel-title mb-0" id="consSub">&nbsp;</div>
                     <button type="button" class="btn btn-theme btn-sm" id="downloadConsBtn">
                         <i class="bi bi-file-earmark-pdf"></i> Generate PDF
                     </button>
-                </div>
+                </div> -->
+
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div class="panel-title mb-0" id="consSub">&nbsp;</div>
+    <div class="d-flex align-items-center gap-3 flex-wrap">
+        <div class="form-check form-switch mb-0">
+            <input class="form-check-input" type="checkbox" role="switch" id="consPendingToggle">
+            <label class="form-check-label" for="consPendingToggle">Remaining amount &gt; 0 only</label>
+        </div>
+        <button type="button" class="btn btn-theme btn-sm" id="downloadConsBtn">
+            <i class="bi bi-file-earmark-pdf"></i> Generate PDF
+        </button>
+    </div>
+</div>
                 <div class="table-wrap" style="max-height:620px;">
                     <table class="data-table cons-table">
                         <thead>
@@ -1038,6 +1055,7 @@
             let activeTab = 'soee';
             let page = 1;
             let consExport = null;   // data of the report currently on screen
+            let consPendingOnly = false;      // off by default
             const charts = {};
             const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
@@ -1696,6 +1714,13 @@
                     if (r.psoId) { r.psoNo = psoInfo[r.psoId].no; r.psoDate = psoInfo[r.psoId].date; }
                     if (r.invId) { r.invDate = invInfo[r.invId].date; }
                 });
+                
+                // Optional: keep only SoEEs that still have a remaining amount
+                    if (consPendingOnly) {
+                        for (let i = rows.length - 1; i >= 0; i--) {
+                            if (!(rows[i].remain > 0.005)) rows.splice(i, 1);
+                        }
+                    }
 
 
                 rows.sort((a, b) =>
@@ -1784,7 +1809,10 @@
 
                 $('#consBody').html(html);
                 $('#consSub').text(rows.length + ' rows · ' + Object.keys(uSoee).length + ' SoEE · ' +
-                    Object.keys(uInv).length + ' invoices · ' + Object.keys(uPso).length + ' PSO');
+                Object.keys(uInv).length + ' invoices · ' + Object.keys(uPso).length + ' PSO' +
+                (consPendingOnly ? ' · Remaining > 0 only' : ''));
+                // $('#consSub').text(rows.length + ' rows · ' + Object.keys(uSoee).length + ' SoEE · ' +
+                //     Object.keys(uInv).length + ' invoices · ' + Object.keys(uPso).length + ' PSO');
 
                 consExport = {
                     rows: rows, cols: cols, spans: spans,
@@ -1818,6 +1846,7 @@
                     '   |   Organisation: ' + (F.org || 'All') +
                     '   |   SoEE: ' + (F.soee ? F.soee.replace('||', ' : ') : 'All') +
                     '   |   PSO: ' + (F.pso || 'All') +
+                    (consPendingOnly ? '   |   Remaining amount > 0 only' : '') +
                     '   |   Generated: ' + new Date().toLocaleString('en-GB');
                 doc.setFontSize(8);
                 doc.setTextColor(90);
@@ -2044,6 +2073,11 @@
             $('#sidebarToggle').on('click', function (e) {
                 e.preventDefault();
                 setSidebar(!document.documentElement.classList.contains('sb-collapsed'));
+            });
+            
+            $('#consPendingToggle').on('change', function () {
+                consPendingOnly = this.checked;
+                renderConsolidated();
             });
 
             // When collapsed, hovering an icon shows its name
