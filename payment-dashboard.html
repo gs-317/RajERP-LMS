@@ -663,6 +663,16 @@
             opacity: .6;
         }
 
+        /* ---------- Payment Info PDF Preview modal ---------- */
+        .pdf-link { color: var(--accent); text-decoration: none; font-weight: 500; }
+        .pdf-link:hover { text-decoration: underline; }
+        
+        #linkPdfModal .modal-content { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+        #linkPdfModal .modal-header  { background: var(--panel-2); border-bottom: 1px solid var(--line); }
+        #linkPdfModal .modal-title   { color: var(--title); font-size: 18px; font-weight: 600; }
+        #linkPdfModal .btn-close     { filter: invert(1) grayscale(100%); opacity: .7; }
+        [data-theme="light"] #linkPdfModal .btn-close { filter: none; opacity: .6; }
+
         /* ---------- Loading / error ---------- */
         #loadingOverlay {
             position: fixed;
@@ -1026,6 +1036,24 @@
         </div>
     </div>
 
+    <div class="modal fade" id="linkPdfModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="linkPdfTitle">Document</h5>
+                <div class="ms-auto me-3 d-flex gap-2">
+                    <a id="linkPdfDownload" class="btn btn-sm btn-ghost" href="#" target="_blank" rel="noopener"><i class="bi bi-download"></i> Download</a>
+                    <a id="linkPdfNewTab" class="btn btn-sm btn-ghost" href="#" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i> New tab</a>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-0">
+                <iframe id="linkPdfFrame" src="about:blank" style="width:100%; height:80vh; border:0; background:#fff;"></iframe>
+            </div>
+        </div>
+    </div>
+</div>
+
 
     <div id="loadingOverlay">
         <div class="spinner-border text-light"></div>
@@ -1202,7 +1230,9 @@
                         col('Ledger Entry Date', 'text', 'Ledger Entry Date'), col('SoEE wise Amount', 'num', 'SoEE wise Amount'),
                         col('Organisation', 'text', ['Organisation', 'Organization']), col('Voucher', 'text', 'VOUCHER'),
                         col('Related Voucher', 'text', 'RELATED VOUCHER'), col('Voucher Amount', 'num', 'Voucher Amount'), col('SoEE No.', 'text', 'SoEE No.'),
-                        col('SoEE Date', 'text', 'SoEE Date'), col('Int-Letter', 'text', 'Int-Letter'),
+                        col('SoEE Date', 'text', 'SoEE Date'), 
+                        // col('Int-Letter', 'text', 'Int-Letter'),
+                        Object.assign(col('Int-Letter', 'text', 'Int-Letter'), { link: 'PDF-Link' }),
                         col('Rajkaj', 'text', 'Rajkaj'), col('Letter Date', 'text', 'Letter Date')
                     ]
                 }
@@ -1581,10 +1611,21 @@
                 rows.slice(start, start + PAGE_SIZE).forEach(function (r) {
                     body += '<tr>';
                     tab.cols.forEach(function (c) {
+                        // const raw = get(r, c.keys);
+                        // let txt;
+                        // if (c.type === 'num') txt = raw === '' ? '—' : fmt(num(raw));
+                        // else txt = raw === '' ? '—' : esc(raw);
                         const raw = get(r, c.keys);
-                        let txt;
-                        if (c.type === 'num') txt = raw === '' ? '—' : fmt(num(raw));
-                        else txt = raw === '' ? '—' : esc(raw);
+                            const url = c.link ? norm(r[c.link]) : '';
+                            let txt;
+                            if (c.type === 'num') {
+                                txt = raw === '' ? '—' : fmt(num(raw));
+                            } else if (url && /^https?:\/\//i.test(url)) {
+                                txt = '<a href="#" class="pdf-link" data-url="' + esc(url) + '" data-title="' + esc(raw) + '">' +
+                                      '<i class="bi bi-file-earmark-pdf"></i> ' + (esc(raw) || 'View PDF') + '</a>';
+                            } else {
+                                txt = raw === '' ? '—' : esc(raw);
+                            }
                         const cls = (c.type === 'num' ? 'num ' : '') + c.cls;
                         body += '<td class="' + cls + '"' + (c.cls === 'wrap' ? ' title="' + esc(raw) + '"' : '') + '>' + txt + '</td>';
                     });
@@ -2079,6 +2120,29 @@
                 consPendingOnly = this.checked;
                 renderConsolidated();
             });
+            function getDriveFileId(url) {
+                    const m = String(url).match(/\/d\/([a-zA-Z0-9_-]+)/) || String(url).match(/[?&]id=([a-zA-Z0-9_-]+)/);
+                    return m ? m[1] : null;
+                }
+                
+                $(document).on('click', '.pdf-link', function (e) {
+                    e.preventDefault();
+                    const url = String($(this).attr('data-url') || '');
+                    const id  = getDriveFileId(url);
+                
+                    // Not a Google Drive file link: open it in a new tab instead
+                    if (!id) { window.open(url, '_blank', 'noopener'); return; }
+                
+                    $('#linkPdfTitle').text($(this).attr('data-title') || 'Document');
+                    $('#linkPdfFrame').attr('src', 'https://drive.google.com/file/d/' + id + '/preview');
+                    $('#linkPdfDownload').attr('href', 'https://drive.google.com/uc?export=download&id=' + id);
+                    $('#linkPdfNewTab').attr('href', 'https://drive.google.com/file/d/' + id + '/view');
+                    bootstrap.Modal.getOrCreateInstance(document.getElementById('linkPdfModal')).show();
+                });
+                
+                $('#linkPdfModal').on('hidden.bs.modal', function () {
+                    $('#linkPdfFrame').attr('src', 'about:blank');
+                });
 
             // When collapsed, hovering an icon shows its name
             $(document).on('mouseenter', '.sidebar-link', function () {
