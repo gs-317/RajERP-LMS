@@ -1173,11 +1173,50 @@
 
             /* ---------- table definitions ---------- */
             const col = (label, type, keys, cls) => ({ label: label, type: type || 'text', keys: [].concat(keys), cls: cls || '' });
+            const lk = s => norm(s).toLowerCase();
+
+                // reads the PDF-Link column of a row, whatever the capitals or separator
+                const pdfLink = r => {
+                    for (const k in r) {
+                        if (/^pdf[\s_-]*link$/i.test(k)) { const v = norm(r[k]); if (v) return v; }
+                    }
+                    return '';
+                };
+                
+                // Link lookups, built from SOEE_TB and PSO_TB after each data load
+                let LINKS = { soee: {}, soeeND: {}, pso: {} };
+                
+                function buildLinkMaps() {
+                    LINKS = { soee: {}, soeeND: {}, pso: {} };
+                
+                    D.soee.forEach(function (r) {
+                        const u = pdfLink(r);
+                        if (!u) return;
+                        const no = lk(r['SoEE No.']), org = lk(orgOf(r));
+                        const k1 = no + '||' + lk(r['SoEE Date']) + '||' + org;   // SoEE No + Date + Organisation
+                        const k2 = no + '||' + org;                                // fallback without the date
+                        if (!LINKS.soee[k1])   LINKS.soee[k1]   = u;
+                        if (!LINKS.soeeND[k2]) LINKS.soeeND[k2] = u;
+                    });
+                
+                    D.pso.forEach(function (r) {
+                        const u = pdfLink(r), no = lk(r['PSO No.']);
+                        if (u && no && !LINKS.pso[no]) LINKS.pso[no] = u;
+                    });
+                }
+                
+                function soeeLinkOf(r) {
+                    const no = lk(r['SoEE No.']), org = lk(orgOf(r));
+                    return LINKS.soee[no + '||' + lk(r['SoEE Date']) + '||' + org] || LINKS.soeeND[no + '||' + org] || '';
+                }
+                function psoLinkOf(r) { return LINKS.pso[lk(r['PSO No.'])] || ''; }
 
             const TABS = [
                 {
                     id: 'soee', label: 'SoEE', cols: [
-                        col('SoEE No.', 'text', 'SoEE No.'), col('SoEE Date', 'text', 'SoEE Date'),
+                        // col('SoEE No.', 'text', 'SoEE No.'),
+                        Object.assign(col('SoEE No.', 'text', 'SoEE No.'), { link: true }),
+                        col('SoEE Date', 'text', 'SoEE Date'),
                         col('Organisation', 'text', ['Organization', 'Organisation']), col('Phase', 'text', 'Phase'),
                         col('Description', 'text', 'SoEE description', 'wrap'),
                         col('Base Amount', 'num', 'Base Amount'), col('RISL Service Charges', 'num', 'RISL Service Charges'),
@@ -1188,7 +1227,9 @@
                 },
                 {
                     id: 'pso', label: 'PSO', cols: [
-                        col('S. No.', 'text', 'S. No.'), col('Phase', 'text', 'Phase'), col('PSO No.', 'text', 'PSO No.'),
+                        col('S. No.', 'text', 'S. No.'), col('Phase', 'text', 'Phase'), 
+                        // col('PSO No.', 'text', 'PSO No.'),
+                        Object.assign(col('PSO No.', 'text', 'PSO No.'), { link: true }),
                         col('PSO Date', 'text', 'PSO Date'), col('Organisation', 'text', ['Organisation', 'Organization']),
                         col('Bill Amount (excl. GST)', 'num', 'Bill amount (excluding GST)'), col('GST (18%)', 'num', 'GST (18%)'),
                         col('Gross Amount', 'num', 'Gross Amount'), col('Approved Amount', 'num', 'Approved Amount'),
@@ -1201,8 +1242,13 @@
                 },
                 {
                     id: 'invoices', label: 'Invoices', cols: [
-                        col('S. No.', 'text', 'S. No.'), col('Phase', 'text', 'Phase'), col('SoEE No.', 'text', 'SoEE No.'),
-                        col('SoEE Date', 'text', 'SoEE Date'), col('PSO No.', 'text', 'PSO No.'), col('PSO Date', 'text', 'PSO Date'),
+                        col('S. No.', 'text', 'S. No.'), col('Phase', 'text', 'Phase'), 
+                        // col('SoEE No.', 'text', 'SoEE No.'),
+                        Object.assign(col('SoEE No.', 'text', 'SoEE No.'), { link: soeeLinkOf }),
+                        col('SoEE Date', 'text', 'SoEE Date'), 
+                        // col('PSO No.', 'text', 'PSO No.'), 
+                        Object.assign(col('PSO No.', 'text', 'PSO No.'), { link: psoLinkOf }),
+                        col('PSO Date', 'text', 'PSO Date'),
                         col('Invoice No.', 'text', 'Invoice No.'), col('Invoice Date', 'text', 'Invoice Date'),
                         col('Period From', 'text', 'Invoice Period from'), col('Period To', 'text', 'Invoice Period to'),
                         col('Order No', 'text', 'Order No'), col('Order Date', 'text', 'Order Date'),
@@ -1229,10 +1275,13 @@
                     id: 'match', label: 'Ledger Match', cols: [
                         col('Ledger Entry Date', 'text', 'Ledger Entry Date'), col('SoEE wise Amount', 'num', 'SoEE wise Amount'),
                         col('Organisation', 'text', ['Organisation', 'Organization']), col('Voucher', 'text', 'VOUCHER'),
-                        col('Related Voucher', 'text', 'RELATED VOUCHER'), col('Voucher Amount', 'num', 'Voucher Amount'), col('SoEE No.', 'text', 'SoEE No.'),
+                        col('Related Voucher', 'text', 'RELATED VOUCHER'), col('Voucher Amount', 'num', 'Voucher Amount'), 
+                        // col('SoEE No.', 'text', 'SoEE No.'),
+                        Object.assign(col('SoEE No.', 'text', 'SoEE No.'), { link: soeeLinkOf }),
                         col('SoEE Date', 'text', 'SoEE Date'), 
                         // col('Int-Letter', 'text', 'Int-Letter'),
-                        Object.assign(col('Int-Letter', 'text', 'Int-Letter'), { link: 'PDF-Link' }),
+                        // Object.assign(col('Int-Letter', 'text', 'Int-Letter'), { link: 'PDF-Link' }),
+                        Object.assign(col('Int-Letter', 'text', 'Int-Letter'), { link: true }),
                         col('Rajkaj', 'text', 'Rajkaj'), col('Letter Date', 'text', 'Letter Date')
                     ]
                 }
@@ -1255,6 +1304,7 @@
                             return;
                         }
                         D = res.data;
+                        buildLinkMaps();
                         buildFilters(true);
                         page = 1;
                         refresh();
@@ -1616,7 +1666,8 @@
                         // if (c.type === 'num') txt = raw === '' ? '—' : fmt(num(raw));
                         // else txt = raw === '' ? '—' : esc(raw);
                         const raw = get(r, c.keys);
-                            const url = c.link ? norm(r[c.link]) : '';
+                            // const url = c.link ? norm(r[c.link]) : '';
+                            const url = c.link === true ? pdfLink(r) : (typeof c.link === 'function' ? c.link(r) : '');
                             let txt;
                             if (c.type === 'num') {
                                 txt = raw === '' ? '—' : fmt(num(raw));
