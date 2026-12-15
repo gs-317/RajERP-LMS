@@ -1764,6 +1764,9 @@
 
 
                         row.soeeKey = sk;
+                        // PDF links (same lookups as the Filtered Data tabs)
+                        row.soeeLink = soeeLinkOf({ 'SoEE No.': row.soeeNo, 'SoEE Date': row.soeeDate, 'Organisation': org });
+                        row.psoLink  = row.psoNo ? psoLinkOf({ 'PSO No.': row.psoNo }) : '';
                         row.invKey = low(row.invNo) + '||' + low(org);
                         row.soeeAmt = s.amt;
                         row.credit  = s.cr;
@@ -1842,7 +1845,8 @@
                 const cols = [
                     { key: kOrg, val: r => r.org },
                     { key: kPhase, val: r => r.phase },
-                    { key: kSoee, val: r => r.soeeNo },
+                    // { key: kSoee, val: r => r.soeeNo },
+                    { key: kSoee, val: r => r.soeeNo, link: r => r.soeeLink },
                     { key: kSoee, val: r => r.soeeDate },
                     { key: kSoee, val: r => r.soeeAmt, num: true },
                     { key: kSoee, val: r => r.credit, num: true },
@@ -1852,7 +1856,8 @@
                     { key: kInv, val: r => r.invPeriod },               // new
                     { key: kInv, val: r => r.invAmt, num: true },
                     { key: kInv, val: r => r.penalty, num: true },
-                    { key: kPso, val: r => r.psoNo },
+                    // { key: kPso, val: r => r.psoNo },
+                    { key: kPso,  val: r => r.psoNo,  link: r => r.psoLink },
                     { key: kPso, val: r => r.psoDate }
                 ];
 
@@ -1873,8 +1878,20 @@
                     cols.forEach(function (c, ci) {
                         const n = spans[ci][i];
                         if (!n) return;                                   // covered by a cell above
+                        // const v = c.val(r);
+                        // const txt = c.num ? fmt(v) : (esc(v) || '—');
+
                         const v = c.val(r);
-                        const txt = c.num ? fmt(v) : (esc(v) || '—');
+                        const url = c.link ? c.link(r) : '';
+                        let txt;
+                        if (c.num) {
+                            txt = fmt(v);
+                        } else if (url && /^https?:\/\//i.test(url)) {
+                            txt = '<a href="#" class="pdf-link" data-url="' + esc(url) + '" data-title="' + esc(v) + '">' +
+                                  '<i class="bi bi-file-earmark-pdf"></i> ' + esc(v) + '</a>';
+                        } else {
+                            txt = esc(v) || '—';
+                        }
                         html += '<td' + (n > 1 ? ' rowspan="' + n + '"' : '') + ' class="' + (c.num ? 'num' : '') + '">' + txt + '</td>';
                     });
                     html += '</tr>';
